@@ -55,7 +55,7 @@ export default function App() {
 
   useEffect(() => {
     loadAuthConfig();
-    api.getCurrentUser().then(setUser);
+    api.getCurrentUser().then(setUser).catch(() => {});
 
     const onPopState = () => {
       const next = parseLocation();

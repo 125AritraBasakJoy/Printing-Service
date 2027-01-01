@@ -1,6 +1,6 @@
 import express from 'express';
 import { OAuth2Client } from 'google-auth-library';
-import { signSessionToken } from '../utils/crypto.js';
+import { signSessionToken, verifySessionToken } from '../utils/crypto.js';
 import { SESSION_COOKIE_NAME } from '../middleware/auth.js';
 
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -27,7 +27,6 @@ export function createAuthRoutes({
   repo,
   sessionSecret,
   googleClientId = '',
-  requireAuth,
   verifyGoogleToken,
 }) {
   const router = express.Router();
@@ -115,8 +114,14 @@ export function createAuthRoutes({
     return res.json({ success: true, user });
   });
 
-  router.get('/me', requireAuth, (req, res) => {
-    res.json({ success: true, user: req.user });
+  router.get('/me', async (req, res) => {
+    const token = req.cookies?.[SESSION_COOKIE_NAME];
+    const payload = verifySessionToken(token, sessionSecret);
+    if (!payload || !payload.userId) {
+      return res.json({ success: true, user: null });
+    }
+    const user = await repo.getUserById(payload.userId);
+    return res.json({ success: true, user: user || null });
   });
 
   router.post('/logout', (req, res) => {

@@ -23,12 +23,8 @@ export const api = {
   },
 
   async getCurrentUser(): Promise<User | null> {
-    try {
-      const data = await requestJson<{ success: boolean; user: User }>('/api/auth/me');
-      return data.user;
-    } catch {
-      return null;
-    }
+    const data = await requestJson<{ success: boolean; user: User | null }>('/api/auth/me');
+    return data.user;
   },
 
   async loginWithGoogle(credential: string): Promise<User> {

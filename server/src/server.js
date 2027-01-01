@@ -109,7 +109,6 @@ export function createApp(options = {}) {
       repo,
       sessionSecret,
       googleClientId,
-      requireAuth,
       verifyGoogleToken: options.verifyGoogleToken,
     })
   );

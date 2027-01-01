@@ -101,15 +101,25 @@ describe('Monolith API integration tests', () => {
     expect(logout.status).toBe(200);
 
     const unauth = await request(app).get('/api/auth/me');
-    expect(unauth.status).toBe(401);
+    expect(unauth.status).toBe(200);
+    expect(unauth.body.user).toBeNull();
+
+    // Protected route without auth still returns 401
+    expect((await request(app).get('/api/bundles')).status).toBe(401);
 
     // Ghost user in signed cookie
     const ghostToken = signSessionToken(
       { userId: 'ghost_id', exp: Date.now() + 60000 },
       'dev-session-secret-change-in-prod'
     );
-    const ghostRes = await request(app)
+    const ghostMe = await request(app)
       .get('/api/auth/me')
+      .set('Cookie', `${SESSION_COOKIE_NAME}=${ghostToken}`);
+    expect(ghostMe.status).toBe(200);
+    expect(ghostMe.body.user).toBeNull();
+
+    const ghostRes = await request(app)
+      .get('/api/bundles')
       .set('Cookie', `${SESSION_COOKIE_NAME}=${ghostToken}`);
     expect(ghostRes.status).toBe(401);
   });

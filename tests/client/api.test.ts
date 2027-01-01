@@ -15,7 +15,7 @@ describe('api client', () => {
     const cfg = await api.getAuthConfig();
     expect(cfg.devLoginEnabled).toBe(true);
 
-    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401 }));
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, user: null })));
     expect(await api.getCurrentUser()).toBeNull();
 
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ success: true, user: { id: 'u1', name: 'A' } })));
