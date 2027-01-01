@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Navbar, AppRoute } from './components/Navbar';
+import { LoginPage } from './pages/LoginPage';
 import { CustomerPortalPage } from './pages/CustomerPortalPage';
 import { StorePage } from './pages/StorePage';
 import { AuthConfig, User } from './types/print';
@@ -13,6 +14,9 @@ function parseLocation(): { route: AppRoute; storeKey: string } {
     const queryKey = params.get('key')?.trim() || '';
     return { route: 'store', storeKey: pathKey || queryKey };
   }
+  if (path.startsWith('/login')) {
+    return { route: 'login', storeKey: '' };
+  }
   return { route: 'portal', storeKey: '' };
 }
 
@@ -25,6 +29,7 @@ export default function App() {
     return saved === 'dark' ? 'dark' : 'light';
   });
   const [user, setUser] = useState<User | null>(null);
+  const [userChecked, setUserChecked] = useState<boolean>(false);
   const [authConfig, setAuthConfig] = useState<AuthConfig | null>(null);
   const [authLoading, setAuthLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
@@ -55,7 +60,11 @@ export default function App() {
 
   useEffect(() => {
     loadAuthConfig();
-    api.getCurrentUser().then(setUser).catch(() => {});
+    api
+      .getCurrentUser()
+      .then(setUser)
+      .catch(() => {})
+      .finally(() => setUserChecked(true));
 
     const onPopState = () => {
       const next = parseLocation();
@@ -66,22 +75,41 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [loadAuthConfig]);
 
-  const showToast = useCallback((msg: string, type: 'info' | 'success' | 'error' = 'info') => {
-    setToast({ msg, type });
-    setTimeout(() => setToast(null), 3500);
-  }, []);
-
   const navigate = useCallback((nextRoute: AppRoute) => {
     setRoute(nextRoute);
-    const targetPath = nextRoute === 'store' ? '/store' : '/';
+    const targetPath =
+      nextRoute === 'store' ? '/store' : nextRoute === 'login' ? '/login' : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState(null, '', targetPath);
     }
   }, []);
 
+  useEffect(() => {
+    if (!userChecked) return;
+    if (route === 'portal' && !user) {
+      navigate('login');
+    } else if (route === 'login' && user) {
+      navigate('portal');
+    }
+  }, [userChecked, route, user, navigate]);
+
+  const showToast = useCallback((msg: string, type: 'info' | 'success' | 'error' = 'info') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3500);
+  }, []);
+
+  const handleAuthenticated = useCallback(
+    (loggedInUser: User) => {
+      setUser(loggedInUser);
+      navigate('portal');
+    },
+    [navigate]
+  );
+
   const handleLogout = async () => {
     await api.logout();
     setUser(null);
+    navigate('login');
     showToast('Signed out', 'info');
   };
 
@@ -105,7 +133,7 @@ export default function App() {
 
       <Navbar
         route={route}
-        onNavigate={navigate}
+        onNavigate={(next) => navigate(next === 'portal' && !user ? 'login' : next)}
         theme={theme}
         onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         user={user}
@@ -113,19 +141,20 @@ export default function App() {
       />
 
       <main className="flex-1">
-        {route === 'portal' ? (
-          <CustomerPortalPage
-            user={user}
+        {route === 'store' ? (
+          <StorePage initialKey={storeKey} onNotify={showToast} />
+        ) : route === 'login' || !user ? (
+          <LoginPage
             authConfig={authConfig}
             authLoading={authLoading}
             authError={authError}
             onRetryAuth={loadAuthConfig}
-            onAuthenticated={setUser}
+            onAuthenticated={handleAuthenticated}
             onGoToStore={() => navigate('store')}
             onNotify={showToast}
           />
         ) : (
-          <StorePage initialKey={storeKey} onNotify={showToast} />
+          <CustomerPortalPage user={user} onNotify={showToast} />
         )}
       </main>
 

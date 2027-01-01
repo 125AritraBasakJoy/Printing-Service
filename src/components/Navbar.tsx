@@ -2,7 +2,7 @@ import React from 'react';
 import { Printer, Moon, Sun, LogOut, Store, UploadCloud } from 'lucide-react';
 import { User } from '../types/print';
 
-export type AppRoute = 'portal' | 'store';
+export type AppRoute = 'login' | 'portal' | 'store';
 
 interface NavbarProps {
   route: AppRoute;
@@ -47,13 +47,13 @@ export const Navbar: React.FC<NavbarProps> = ({
             type="button"
             onClick={() => onNavigate('portal')}
             className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all ${
-              route === 'portal'
+              route === 'portal' || route === 'login'
                 ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 shadow-xs'
                 : 'text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100'
             }`}
           >
             <UploadCloud className="w-3.5 h-3.5 shrink-0" />
-            <span>My Portal</span>
+            <span>{user ? 'My Portal' : 'Sign In'}</span>
           </button>
           <button
             type="button"

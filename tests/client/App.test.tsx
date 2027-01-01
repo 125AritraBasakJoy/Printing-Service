@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import App from '../../src/App';
 import { api } from '../../src/services/api';
 
@@ -10,7 +10,7 @@ describe('App router & theme', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('navigates between portal and /store, toggles theme, and handles logout', async () => {
+  it('navigates between /login, customer portal (/), and /store, toggles theme, and handles logout', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.spyOn(api, 'getAuthConfig').mockResolvedValue({
       googleEnabled: false,
@@ -48,7 +48,7 @@ describe('App router & theme', () => {
     fireEvent(window, new PopStateEvent('popstate'));
     await waitFor(() => expect(screen.getByText('Upload Documents')).toBeInTheDocument());
 
-    // Trigger success & error toast and verify auto-dismiss timer
+    // Trigger error toast and verify auto-dismiss timer
     fireEvent.click(screen.getByText('Upload Document & Get Key'));
     expect(screen.getByText('Please select at least one document to upload.')).toBeInTheDocument();
     await waitFor(
@@ -60,16 +60,17 @@ describe('App router & theme', () => {
     );
     vi.useRealTimers();
 
-    // Sign out
+    // Sign out -> lands on /login
     fireEvent.click(screen.getByLabelText('Sign out'));
-    await waitFor(() => expect(screen.getByText('Signed out')).toBeInTheDocument());
+    await waitFor(() => expect(window.location.pathname).toBe('/login'));
 
-    // Click "Are you a shopkeeper? Go to /store →" from logged-out portal
-    fireEvent.click(screen.getByText('Are you a shopkeeper? Go to /store →'));
+    // Click "Are you a shopkeeper? Go to /store" from /login
+    fireEvent.click(screen.getByText('Are you a shopkeeper? Go to /store'));
     expect(window.location.pathname).toBe('/store');
 
-    // Dev login triggers 'success' toast
-    fireEvent.click(screen.getByText('My Portal'));
+    // Click Sign In in Navbar -> goes to /login, then dev login lands on /
+    fireEvent.click(screen.getByText('Sign In'));
+    expect(window.location.pathname).toBe('/login');
     vi.spyOn(api, 'devLogin').mockResolvedValue({
       id: 'u1',
       googleSub: 'g1',
@@ -79,29 +80,42 @@ describe('App router & theme', () => {
       createdAt: '',
     });
     fireEvent.click(screen.getByText('Continue with Local Demo Account'));
-    await waitFor(() => expect(screen.getByText('Signed in as Joy')).toBeInTheDocument());
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+    expect(screen.getByText('Upload Documents')).toBeInTheDocument();
   });
 
-  it('initializes dark theme from localStorage and parses /store?key= and /store/KEY on initial load', async () => {
+  it('redirects authenticated user from /login to / and parses /store?key= and /store/KEY', async () => {
     localStorage.setItem('printdrop_theme', 'dark');
-    window.history.replaceState(null, '', '/store?key=TEST-1234');
+    window.history.replaceState(null, '', '/login');
     vi.spyOn(api, 'getAuthConfig').mockResolvedValue({
       googleEnabled: false,
       googleClientId: null,
       devLoginEnabled: true,
     });
-    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getCurrentUser').mockResolvedValue({
+      id: 'u1',
+      googleSub: 'g1',
+      email: 'joy@test.com',
+      name: 'Joy',
+      avatarUrl: '',
+      createdAt: '',
+    });
+    vi.spyOn(api, 'getMyBundles').mockResolvedValue([]);
     vi.spyOn(api, 'getStoreBundle').mockRejectedValue(new Error('Not found'));
 
     render(<App />);
-    await waitFor(() => expect(api.getStoreBundle).toHaveBeenCalledWith('TEST-1234'));
+    await waitFor(() => expect(window.location.pathname).toBe('/'));
+
+    window.history.replaceState(null, '', '/store?key=QUERY-1234');
+    fireEvent(window, new PopStateEvent('popstate'));
+    await waitFor(() => expect(api.getStoreBundle).toHaveBeenCalledWith('QUERY-1234'));
 
     window.history.replaceState(null, '', '/store/PATH-5678');
     fireEvent(window, new PopStateEvent('popstate'));
     await waitFor(() => expect(api.getStoreBundle).toHaveBeenCalledWith('PATH-5678'));
   });
 
-  it('shows backend offline error and retries auth config', async () => {
+  it('shows backend offline error and retries auth config on /login', async () => {
     vi.spyOn(api, 'getAuthConfig')
       .mockRejectedValueOnce(new Error('Network error'))
       .mockResolvedValueOnce({
@@ -109,7 +123,7 @@ describe('App router & theme', () => {
         googleClientId: null,
         devLoginEnabled: true,
       });
-    vi.spyOn(api, 'getCurrentUser').mockResolvedValue(null);
+    vi.spyOn(api, 'getCurrentUser').mockRejectedValue(new Error('Offline'));
 
     render(<App />);
     await waitFor(() =>

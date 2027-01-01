@@ -34,94 +34,6 @@ describe('CustomerPortalPage', () => {
     });
   });
 
-  it('renders sign-in view with dev login and Google GIS callback', async () => {
-    const onAuth = vi.fn();
-    const onGoToStore = vi.fn();
-    const onNotify = vi.fn();
-
-    vi.spyOn(api, 'devLogin').mockResolvedValue(mockUser);
-    vi.spyOn(api, 'loginWithGoogle').mockResolvedValue(mockUser);
-
-    let gisCallback: ((r: { credential: string }) => Promise<void> | void) | null = null;
-    window.google = {
-      accounts: {
-        id: {
-          initialize: (cfg) => {
-            gisCallback = cfg.callback;
-          },
-          renderButton: vi.fn(),
-        },
-      },
-    };
-
-    const { rerender } = render(
-      <CustomerPortalPage
-        user={null}
-        authConfig={{ googleEnabled: false, googleClientId: null, devLoginEnabled: true }}
-        onAuthenticated={onAuth}
-        onGoToStore={onGoToStore}
-        onNotify={onNotify}
-      />
-    );
-
-    fireEvent.click(screen.getByText('Continue with Local Demo Account'));
-    await waitFor(() => expect(onAuth).toHaveBeenCalledWith(mockUser));
-
-    fireEvent.click(screen.getByText('Are you a shopkeeper? Go to /store →'));
-    expect(onGoToStore).toHaveBeenCalled();
-
-    rerender(
-      <CustomerPortalPage
-        user={null}
-        authConfig={{ googleEnabled: true, googleClientId: 'cid', devLoginEnabled: false }}
-        onAuthenticated={onAuth}
-        onGoToStore={onGoToStore}
-        onNotify={onNotify}
-      />
-    );
-
-    expect(gisCallback).not.toBeNull();
-    await gisCallback!({ credential: 'google-tok' });
-    expect(api.loginWithGoogle).toHaveBeenCalledWith('google-tok');
-
-    vi.spyOn(api, 'loginWithGoogle').mockRejectedValueOnce(new Error(''));
-    await gisCallback!({ credential: 'bad' });
-    expect(onNotify).toHaveBeenCalledWith('Google login failed', 'error');
-
-    // Also test delayed window.google script load via polling interval and authLoading/authError
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    delete window.google;
-    const onRetry = vi.fn();
-    rerender(
-      <CustomerPortalPage
-        user={null}
-        authConfig={{ googleEnabled: true, googleClientId: 'cid', devLoginEnabled: false }}
-        authLoading={true}
-        authError="Backend offline"
-        onRetryAuth={onRetry}
-        onAuthenticated={onAuth}
-        onGoToStore={onGoToStore}
-        onNotify={onNotify}
-      />
-    );
-    expect(screen.getByText('Connecting to authentication service...')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Retry Connection'));
-    expect(onRetry).toHaveBeenCalled();
-
-    const renderBtn = vi.fn();
-    window.google = {
-      accounts: {
-        id: {
-          initialize: vi.fn(),
-          renderButton: renderBtn,
-        },
-      },
-    };
-    vi.advanceTimersByTime(200);
-    expect(renderBtn).toHaveBeenCalled();
-    vi.useRealTimers();
-  });
-
   it('handles single & bundle uploads, key copying, preview, toggle download, and delete', async () => {
     const onNotify = vi.fn();
     vi.spyOn(api, 'getMyBundles').mockResolvedValue([mockBundle]);
@@ -132,15 +44,7 @@ describe('CustomerPortalPage', () => {
     vi.spyOn(api, 'updateBundle').mockResolvedValue({ ...mockBundle, allowDownload: false });
     vi.spyOn(api, 'deleteBundle').mockResolvedValue(undefined);
 
-    render(
-      <CustomerPortalPage
-        user={mockUser}
-        authConfig={null}
-        onAuthenticated={vi.fn()}
-        onGoToStore={vi.fn()}
-        onNotify={onNotify}
-      />
-    );
+    render(<CustomerPortalPage user={mockUser} onNotify={onNotify} />);
 
     await waitFor(() => expect(screen.getByText('Passport Copy')).toBeInTheDocument());
 
@@ -208,20 +112,6 @@ describe('CustomerPortalPage', () => {
   it('handles API error paths and printed/wiped bundle statuses', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const onNotify = vi.fn();
-    vi.spyOn(api, 'devLogin').mockRejectedValueOnce(new Error(''));
-
-    const { rerender } = render(
-      <CustomerPortalPage
-        user={null}
-        authConfig={{ googleEnabled: false, googleClientId: null, devLoginEnabled: true }}
-        onAuthenticated={vi.fn()}
-        onGoToStore={vi.fn()}
-        onNotify={onNotify}
-      />
-    );
-
-    fireEvent.click(screen.getByText('Continue with Local Demo Account'));
-    await waitFor(() => expect(onNotify).toHaveBeenCalledWith('Login failed', 'error'));
 
     const printedBundle: Bundle = { ...mockBundle, id: 'b-printed', status: 'printed' };
     const wipedBundle: Bundle = { ...mockBundle, id: 'b-wiped', status: 'wiped', allowDownload: false };
@@ -232,27 +122,10 @@ describe('CustomerPortalPage', () => {
     vi.spyOn(api, 'updateBundle').mockRejectedValueOnce(new Error('Update failed'));
     vi.spyOn(api, 'deleteBundle').mockRejectedValueOnce(new Error('Delete failed'));
 
-    rerender(
-      <CustomerPortalPage
-        user={mockUser}
-        authConfig={null}
-        onAuthenticated={vi.fn()}
-        onGoToStore={vi.fn()}
-        onNotify={onNotify}
-      />
-    );
+    const { rerender } = render(<CustomerPortalPage user={mockUser} onNotify={onNotify} />);
     await waitFor(() => expect(onNotify).toHaveBeenCalledWith('Load failed', 'error'));
 
-    // Re-render with different user to trigger second getMyBundles
-    rerender(
-      <CustomerPortalPage
-        user={{ ...mockUser, id: 'u2' }}
-        authConfig={null}
-        onAuthenticated={vi.fn()}
-        onGoToStore={vi.fn()}
-        onNotify={onNotify}
-      />
-    );
+    rerender(<CustomerPortalPage user={{ ...mockUser, id: 'u2' }} onNotify={onNotify} />);
     await waitFor(() => expect(screen.getByText('printed')).toBeInTheDocument());
     expect(screen.getByText('wiped')).toBeInTheDocument();
 
@@ -264,10 +137,15 @@ describe('CustomerPortalPage', () => {
     fireEvent.click(screen.getByText('Upload Document & Get Key'));
     await waitFor(() => expect(onNotify).toHaveBeenCalledWith('Upload failed', 'error'));
 
+    fireEvent.click(screen.getByText('Download: On'));
+    await waitFor(() => expect(onNotify).toHaveBeenCalledWith('Update failed', 'error'));
+
+    fireEvent.click(screen.getAllByLabelText('Delete Passport Copy')[0]);
+    await waitFor(() => expect(onNotify).toHaveBeenCalledWith('Delete failed', 'error'));
+
     fireEvent.click(screen.getAllByLabelText('Copy key K7M9-P2X4')[0]);
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalledWith('K7M9-P2X4'));
 
-    // Test clipboard failure notice
     Object.assign(navigator, { clipboard: undefined });
     document.execCommand = vi.fn().mockReturnValue(false);
     fireEvent.click(screen.getAllByLabelText('Copy key K7M9-P2X4')[0]);
@@ -279,11 +157,5 @@ describe('CustomerPortalPage', () => {
     );
     await new Promise((r) => setTimeout(r, 2100));
     vi.useRealTimers();
-
-    fireEvent.click(screen.getByText('Download: On'));
-    await waitFor(() => expect(onNotify).toHaveBeenCalledWith('Update failed', 'error'));
-
-    fireEvent.click(screen.getAllByLabelText('Delete Passport Copy')[0]);
-    await waitFor(() => expect(onNotify).toHaveBeenCalledWith('Delete failed', 'error'));
   });
 });

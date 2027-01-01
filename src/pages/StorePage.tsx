@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   KeyRound,
   Printer,
@@ -24,8 +25,22 @@ export const StorePage: React.FC<StorePageProps> = ({ initialKey = '', onNotify 
   const [printedDocIds, setPrintedDocIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [completing, setCompleting] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const errorMsgState = useState<string | null>(null);
+  const errorMsg = errorMsgState[0];
+  const setErrorMsg = errorMsgState[1];
+  const storeRef = useRef<HTMLDivElement>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        '.gsap-store-enter',
+        { y: 16, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.5, ease: 'power3.out' }
+      );
+    }, storeRef);
+    return () => ctx.revert();
+  }, [bundle?.id]);
 
   const loadByKey = async (rawKey: string) => {
     const trimmed = rawKey.trim().toUpperCase();
@@ -117,8 +132,8 @@ export const StorePage: React.FC<StorePageProps> = ({ initialKey = '', onNotify 
 
   if (!bundle) {
     return (
-      <div className="max-w-md mx-auto px-4 py-16">
-        <div className="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-8 shadow-sm space-y-6">
+      <div ref={storeRef} className="max-w-md mx-auto px-4 py-16">
+        <div className="gsap-store-enter rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-8 shadow-sm space-y-6">
           <div className="text-center space-y-2">
             <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
               <KeyRound className="w-6 h-6" />
@@ -160,7 +175,10 @@ export const StorePage: React.FC<StorePageProps> = ({ initialKey = '', onNotify 
   }
 
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6 overflow-x-hidden">
+    <div
+      ref={storeRef}
+      className="gsap-store-enter max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6 overflow-x-hidden"
+    >
       <div className="no-print flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 shadow-xs">
         <div className="flex items-center gap-3">
           <button

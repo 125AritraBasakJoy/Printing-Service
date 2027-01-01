@@ -23,7 +23,7 @@ describe('Navbar & DocumentViewer', () => {
 
     fireEvent.click(screen.getByText('Store'));
     expect(onNavigate).toHaveBeenCalledWith('store');
-    fireEvent.click(screen.getByText('My Portal'));
+    fireEvent.click(screen.getByText('Sign In'));
     expect(onNavigate).toHaveBeenCalledWith('portal');
     fireEvent.click(screen.getByText('PrintDrop'));
     expect(onNavigate).toHaveBeenCalledWith('portal');

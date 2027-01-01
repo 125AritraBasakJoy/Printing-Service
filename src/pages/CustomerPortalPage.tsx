@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   UploadCloud,
   Files,
@@ -7,34 +8,16 @@ import {
   Check,
   Trash2,
   Eye,
-  ShieldCheck,
   KeyRound,
   X,
   Download,
   Flame,
-  Sparkles,
   ChevronDown,
 } from 'lucide-react';
-import { AuthConfig, Bundle, DocumentItem, UploadMode, User } from '../types/print';
+import { Bundle, DocumentItem, UploadMode, User } from '../types/print';
 import { api } from '../services/api';
 import { copyText } from '../utils/clipboard';
 import { DocumentViewer, formatBytes } from '../components/DocumentViewer';
-
-declare global {
-  interface Window {
-    google?: {
-      accounts?: {
-        id?: {
-          initialize: (config: {
-            client_id: string;
-            callback: (response: { credential: string }) => void;
-          }) => void;
-          renderButton: (el: HTMLElement, options: Record<string, unknown>) => void;
-        };
-      };
-    };
-  }
-}
 
 const EXPIRATION_OPTIONS = [
   { value: 1, label: '1 hour' },
@@ -44,26 +27,11 @@ const EXPIRATION_OPTIONS = [
 ];
 
 interface CustomerPortalPageProps {
-  user: User | null;
-  authConfig: AuthConfig | null;
-  authLoading?: boolean;
-  authError?: string | null;
-  onRetryAuth?: () => void;
-  onAuthenticated: (user: User) => void;
-  onGoToStore: () => void;
+  user: User;
   onNotify: (msg: string, type?: 'info' | 'success' | 'error') => void;
 }
 
-export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
-  user,
-  authConfig,
-  authLoading = false,
-  authError = null,
-  onRetryAuth,
-  onAuthenticated,
-  onGoToStore,
-  onNotify,
-}) => {
+export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({ user, onNotify }) => {
   const [uploadMode, setUploadMode] = useState<UploadMode>('single');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [title, setTitle] = useState('');
@@ -81,9 +49,32 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     null
   );
 
-  const googleBtnRef = useRef<HTMLDivElement>(null);
+  const portalRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const expiryRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        '.gsap-portal-panel',
+        { y: 18, opacity: 0 },
+        { y: 0, opacity: 1, duration: 0.55, stagger: 0.1, ease: 'power3.out' }
+      );
+    }, portalRef);
+    return () => ctx.revert();
+  }, []);
+
+  useEffect(() => {
+    if (!latestKey) return;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        '.gsap-key-banner',
+        { y: -12, opacity: 0, scale: 0.98 },
+        { y: 0, opacity: 1, scale: 1, duration: 0.45, ease: 'back.out(1.4)' }
+      );
+    }, portalRef);
+    return () => ctx.revert();
+  }, [latestKey]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -96,66 +87,13 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
   }, []);
 
   useEffect(() => {
-    if (user) {
-      setLoadingBundles(true);
-      api
-        .getMyBundles()
-        .then(setBundles)
-        .catch((err) => onNotify(err.message, 'error'))
-        .finally(() => setLoadingBundles(false));
-    } else {
-      setBundles([]);
-    }
-  }, [user, onNotify]);
-
-  useEffect(() => {
-    if (user || !authConfig?.googleEnabled || !authConfig.googleClientId) {
-      return;
-    }
-
-    const initGoogleButton = () => {
-      if (!googleBtnRef.current || !window.google?.accounts?.id) {
-        return false;
-      }
-      window.google.accounts.id.initialize({
-        client_id: authConfig.googleClientId!,
-        callback: async (response) => {
-          try {
-            const loggedIn = await api.loginWithGoogle(response.credential);
-            onAuthenticated(loggedIn);
-            onNotify(`Signed in as ${loggedIn.name}`, 'success');
-          } catch (err: any) {
-            onNotify(err.message || 'Google login failed', 'error');
-          }
-        },
-      });
-      window.google.accounts.id.renderButton(googleBtnRef.current, {
-        theme: 'outline',
-        size: 'large',
-        width: 280,
-      });
-      return true;
-    };
-
-    if (initGoogleButton()) return;
-
-    const timer = setInterval(() => {
-      if (initGoogleButton()) {
-        clearInterval(timer);
-      }
-    }, 150);
-    return () => clearInterval(timer);
-  }, [user, authConfig, onAuthenticated, onNotify]);
-
-  const handleDevLogin = async () => {
-    try {
-      const loggedIn = await api.devLogin();
-      onAuthenticated(loggedIn);
-      onNotify(`Signed in as ${loggedIn.name}`, 'success');
-    } catch (err: any) {
-      onNotify(err.message || 'Login failed', 'error');
-    }
-  };
+    setLoadingBundles(true);
+    api
+      .getMyBundles()
+      .then(setBundles)
+      .catch((err) => onNotify(err.message, 'error'))
+      .finally(() => setLoadingBundles(false));
+  }, [user.id, onNotify]);
 
   const handleFilesSelected = (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
@@ -238,82 +176,13 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
     }
   };
 
-  if (!user) {
-    return (
-      <div className="max-w-md mx-auto px-4 py-16">
-        <div className="rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-8 shadow-sm space-y-6 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 flex items-center justify-center mx-auto">
-            <ShieldCheck className="w-6 h-6" />
-          </div>
-
-          <div className="space-y-2">
-            <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
-              Private Document Portal
-            </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-              Sign in with Google to upload your documents. Only you can view your files, and only the shopkeeper you share your unique key with can print them.
-            </p>
-          </div>
-
-          <div className="space-y-3 flex flex-col items-center">
-            {authLoading && (
-              <div className="text-xs text-zinc-500 dark:text-zinc-400 py-2">
-                Connecting to authentication service...
-              </div>
-            )}
-
-            {authError && (
-              <div className="w-full rounded-xl border border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/40 p-3 text-xs text-rose-700 dark:text-rose-300 space-y-2">
-                <div>{authError}</div>
-                {onRetryAuth && (
-                  <button
-                    type="button"
-                    onClick={onRetryAuth}
-                    className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold"
-                  >
-                    Retry Connection
-                  </button>
-                )}
-              </div>
-            )}
-
-            {authConfig?.googleEnabled && <div ref={googleBtnRef} data-testid="google-signin-btn" />}
-
-            {authConfig?.devLoginEnabled && (
-              <div className="w-full space-y-2">
-                <button
-                  type="button"
-                  onClick={handleDevLogin}
-                  className="w-full py-2.5 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-2 shadow-xs"
-                >
-                  <Sparkles className="w-4 h-4" />
-                  <span>Continue with Local Demo Account</span>
-                </button>
-                <p className="text-[11px] text-zinc-400 dark:text-zinc-500">
-                  Google OAuth is not configured yet (set <code className="font-mono">GOOGLE_CLIENT_ID</code> in <code className="font-mono">.env</code> to enable Google Sign-In).
-                </p>
-              </div>
-            )}
-          </div>
-
-          <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800">
-            <button
-              type="button"
-              onClick={onGoToStore}
-              className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-            >
-              Are you a shopkeeper? Go to /store →
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden">
+    <div
+      ref={portalRef}
+      className="max-w-6xl mx-auto px-3 sm:px-6 py-5 sm:py-8 space-y-6 sm:space-y-8 overflow-x-hidden"
+    >
       {latestKey && (
-        <div className="rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="gsap-key-banner rounded-2xl border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/30 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
               <KeyRound className="w-4 h-4" />
@@ -353,7 +222,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-start">
         <form
           onSubmit={handleUpload}
-          className="lg:col-span-5 min-w-0 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-6 shadow-xs space-y-5"
+          className="gsap-portal-panel lg:col-span-5 min-w-0 rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4 sm:p-6 shadow-xs space-y-5"
         >
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
@@ -549,7 +418,7 @@ export const CustomerPortalPage: React.FC<CustomerPortalPageProps> = ({
           </button>
         </form>
 
-        <div className="lg:col-span-7 min-w-0 space-y-4">
+        <div className="gsap-portal-panel lg:col-span-7 min-w-0 space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
               Your Uploaded Documents ({bundles.length})
